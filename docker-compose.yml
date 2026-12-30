@@ -1,0 +1,68 @@
+name: jenkins-remoting
+
+x-agent: &agent
+  image: jenkins/inbound-agent:latest-jdk21
+  restart: unless-stopped
+  depends_on:
+    controller:
+      condition: service_healthy
+  # Node isolation: no Linux capabilities, no privilege escalation.
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  controller:
+    build:
+      context: .
+      dockerfile: controller/Dockerfile
+    restart: unless-stopped
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?run setup.ps1 first}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - secret_amd64:/secrets/agent-amd64
+      - secret_arm64:/secrets/agent-arm64
+    networks: [front, net-amd64, net-arm64]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  agent-amd64:
+    <<: *agent
+    platform: linux/amd64
+    environment:
+      JENKINS_URL: http://controller:8080/
+      JENKINS_AGENT_NAME: agent-amd64
+      JENKINS_SECRET: "@/run/jenkins/secret"
+    volumes:
+      - secret_amd64:/run/jenkins:ro
+    networks: [net-amd64]
+
+  agent-arm64:
+    <<: *agent
+    platform: linux/arm64 # emulated by QEMU on an x64 host
+    environment:
+      JENKINS_URL: http://controller:8080/
+      JENKINS_AGENT_NAME: agent-arm64
+      JENKINS_SECRET: "@/run/jenkins/secret"
+    volumes:
+      - secret_arm64:/run/jenkins:ro
+    networks: [net-arm64]
+
+networks:
+  front:
+  # One internal network per agent: agents cannot reach each other or the internet.
+  net-amd64:
+    internal: true
+  net-arm64:
+    internal: true
+
+volumes:
+  jenkins_home:
+  secret_amd64:
+  secret_arm64:

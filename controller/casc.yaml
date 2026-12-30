@@ -1,0 +1,50 @@
+jenkins:
+  # Node isolation: no build ever runs on the controller.
+  numExecutors: 0
+  # Inbound agents connect here using the TLS-encrypted JNLP4-connect protocol.
+  slaveAgentPort: 50000
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+  nodes:
+    - permanent:
+        name: agent-amd64
+        labelString: "linux amd64"
+        mode: EXCLUSIVE
+        numExecutors: 2
+        remoteFS: /home/jenkins/agent
+        launcher:
+          inbound:
+            webSocket: false
+    - permanent:
+        name: agent-arm64
+        labelString: "linux arm64"
+        mode: EXCLUSIVE
+        numExecutors: 2
+        remoteFS: /home/jenkins/agent
+        launcher:
+          inbound:
+            webSocket: false
+
+unclassified:
+  location:
+    url: "http://localhost:8080/"
+
+jobs:
+  - script: >
+      pipelineJob('remoting-demo') {
+        definition {
+          cps {
+            script(new File('/usr/share/jenkins/Jenkinsfile').text)
+            sandbox(true)
+          }
+        }
+      }
